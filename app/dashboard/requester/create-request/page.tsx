@@ -69,6 +69,43 @@ function CreateRequestFormContent() {
   const [generatedLink, setGeneratedLink] = useState<string>("");
   const [isCopied, setIsCopied] = useState<boolean>(false);
 
+  const [mobileError, setMobileError] = useState<string>("");
+  const [emailError, setEmailError] = useState<string>("");
+
+  // Indian mobile validation
+  const validateMobile = (mobile: string): string => {
+    if (!mobile) {
+      return "Mobile number is required";
+    }
+
+    if (!/^[6-9]\d{9}$/.test(mobile)) {
+      return "Enter a valid 10-digit mobile number";
+    }
+
+    return "";
+  };
+
+  // Email validation (Compulsory)
+  const validateEmail = (email: string): string => {
+    /* [OLD CODE - COMMENTED OUT]
+    if (!email) {
+      return ""; // Email is optional
+    }
+    */
+    if (!email || !email.trim()) {
+      return "Email address is required";
+    }
+
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+    if (!emailRegex.test(email.trim())) {
+      return "Enter a valid email address";
+    }
+
+    return "";
+
+  };
+
   // Auto-fetch entity details if entity_id query parameter is present
   const loadInitialEntityDetails = useCallback(async (idToFetch: string) => {
     setLoadingEntity(true);
@@ -183,9 +220,20 @@ function CreateRequestFormContent() {
       return;
     }
 
+    const mobileValidation = validateMobile(entityMobile);
+    const emailValidation = validateEmail(entityEmail);
+
+    setMobileError(mobileValidation);
+    setEmailError(emailValidation);
+
+    if (mobileValidation || emailValidation) {
+      return;
+    }
+
     setSubmitting(true);
 
     try {
+      /* [OLD CODE - COMMENTED OUT]
       // Map purpose string
       let mappedPurpose = "kyc";
       if (purpose.toLowerCase().includes("loan") || purpose.toLowerCase().includes("underwriting")) {
@@ -193,6 +241,8 @@ function CreateRequestFormContent() {
       } else if (purpose.toLowerCase().includes("verification") || purpose.toLowerCase().includes("compliance")) {
         mappedPurpose = "verification";
       }
+      */
+      const mappedPurpose = purpose || "kyc";
 
       const daysMap: Record<string, number> = {
         "1 Day": 1,
@@ -227,7 +277,9 @@ function CreateRequestFormContent() {
           entity_name: entityName.trim() || undefined,
           entity_type: entityType,
           entity_mobile: entityMobile.trim() || undefined,
-          entity_email: entityEmail.trim() || undefined,
+          entity_email: entityEmail.trim().toLowerCase() || undefined,
+          doi: doi || undefined,
+          entitylockerid: entityLockerId.trim() || undefined,
           purpose: mappedPurpose,
           doc_category: docCategory,
           notes: notes.trim() || undefined,
@@ -470,14 +522,22 @@ function CreateRequestFormContent() {
 
                 {/* Entity Mobile */}
                 <div className="flex flex-col">
-                  <label htmlFor="entityMobile" className="text-[12px] font-bold text-[#10142d] mb-1.5 flex items-center gap-1">
+                  <label
+                    htmlFor="entityMobile"
+                    className="text-[12px] font-bold text-[#10142d] mb-1.5 flex items-center gap-1"
+                  >
                     <Phone size={13} className="text-[#0089CF]" />
                     Entity Mobile <span className="text-red-500">*</span>
                   </label>
+
                   <div className="flex gap-1.5 h-[38px]">
-                    <select className="px-2.5 border border-[#e3e4ee] rounded-[10px] text-[13px] font-semibold text-[#10142d] bg-neutral-50 outline-none focus:border-[#0089CF] cursor-pointer">
+                    <select
+                      className="px-2.5 border border-[#e3e4ee] rounded-[10px] text-[13px] font-semibold text-[#10142d] bg-neutral-50 outline-none focus:border-[#0089CF] cursor-pointer"
+                      disabled={submitting}
+                    >
                       <option value="+91">+91</option>
                     </select>
+
                     <input
                       id="entityMobile"
                       type="tel"
@@ -486,34 +546,80 @@ function CreateRequestFormContent() {
                       value={entityMobile}
                       onChange={(e) => {
                         const val = e.target.value.replace(/\D/g, "").slice(0, 10);
+
                         setEntityMobile(val);
-                        checkExistingEntity(val, entityEmail, entityId);
+
+                        const error = validateMobile(val);
+                        setMobileError(val.length > 0 ? error : "");
+
+                        // Call API only when mobile is valid
+                        if (!error && val.length === 10) {
+                          checkExistingEntity(val, entityEmail, entityId);
+                        }
+                      }}
+                      onBlur={() => {
+                        setMobileError(validateMobile(entityMobile));
                       }}
                       disabled={submitting}
-                      className="flex-1 px-3 border border-[#e3e4ee] rounded-[10px] text-[13px] font-semibold text-[#10142d] placeholder-[#9094a8] outline-none focus:border-[#0089CF] focus:ring-1 focus:ring-[#0089CF]/25 transition-all bg-white disabled:bg-neutral-100"
+                      maxLength={10}
+                      className={`flex-1 px-3 border rounded-[10px] text-[13px] font-semibold text-[#10142d] placeholder-[#9094a8] outline-none focus:ring-1 transition-all bg-white disabled:bg-neutral-100 ${mobileError
+                        ? "border-red-500 focus:border-red-500 focus:ring-red-500/25"
+                        : "border-[#e3e4ee] focus:border-[#0089CF] focus:ring-[#0089CF]/25"
+                        }`}
                     />
                   </div>
+
+                  {mobileError && (
+                    <p className="text-[11px] text-red-500 mt-1">
+                      {mobileError}
+                    </p>
+                  )}
                 </div>
 
                 {/* Entity Email */}
                 <div className="flex flex-col">
-                  <label htmlFor="entityEmail" className="text-[12px] font-bold text-[#10142d] mb-1.5 flex items-center gap-1">
+                  <label
+                    htmlFor="entityEmail"
+                    className="text-[12px] font-bold text-[#10142d] mb-1.5 flex items-center gap-1"
+                  >
                     <Mail size={13} className="text-[#0089CF]" />
-                    Entity Email
+                    Entity Email <span className="text-red-500">*</span>
                   </label>
+
                   <input
                     id="entityEmail"
                     type="email"
+                    required
                     placeholder="Enter email address"
                     value={entityEmail}
                     onChange={(e) => {
-                      const val = e.target.value;
+                      const val = e.target.value.trim();
+
                       setEntityEmail(val);
-                      checkExistingEntity(entityMobile, val, entityId);
+
+                      const error = validateEmail(val);
+                      setEmailError(error);
+
+                      // Call API only if email is valid
+                      if (!error && val.length > 0) {
+                        checkExistingEntity(entityMobile, val, entityId);
+                      }
+                    }}
+                    onBlur={() => {
+                      setEmailError(validateEmail(entityEmail));
                     }}
                     disabled={submitting}
-                    className="h-[38px] px-3 border border-[#e3e4ee] rounded-[10px] text-[13px] font-semibold text-[#10142d] placeholder-[#9094a8] outline-none focus:border-[#0089CF] focus:ring-1 focus:ring-[#0089CF]/25 transition-all bg-white disabled:bg-neutral-100"
+                    className={`h-[38px] px-3 border rounded-[10px] text-[13px] font-semibold text-[#10142d] placeholder-[#9094a8] outline-none focus:ring-1 transition-all bg-white disabled:bg-neutral-100 ${emailError
+                      ? "border-red-500 focus:border-red-500 focus:ring-red-500/25"
+                      : "border-[#e3e4ee] focus:border-[#0089CF] focus:ring-[#0089CF]/25"
+                      }`}
                   />
+
+                  {emailError && (
+                    <p className="text-[11px] text-red-500 mt-1">
+                      {emailError}
+                    </p>
+                  )}
                 </div>
 
                 {/* Date of Incorporation (DOI) */}

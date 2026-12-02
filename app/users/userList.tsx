@@ -113,6 +113,23 @@ export default function UserListPage() {
   const hqCount = users.filter((u) => u.branch_code === "HQ" || u.branch_name?.toLowerCase().includes("head")).length;
   const adminCount = users.filter((u) => u.roles && u.roles.some((r) => r.toLowerCase().includes("admin"))).length;
 
+  const formatRoleLabel = (role: string) => {
+    const normalized = role.toLowerCase().trim();
+    if (normalized === "admin") return "Admin";
+    if (normalized === "branch_user") return "Branch User";
+    return role
+      .replace(/_/g, " ")
+      .replace(/\b\w/g, (c) => c.toUpperCase());
+  };
+
+  const getRoleBadge = (role: string) => {
+    const normalized = role.toLowerCase().trim();
+    if (normalized === "admin") {
+      return "bg-purple-50 border-purple-200 text-purple-700";
+    }
+    return "bg-blue-50 border-blue-200 text-blue-700";
+  };
+
   const getStatusBadge = (status: string | null) => {
     switch (status) {
       case "ACTIVE":
@@ -165,7 +182,8 @@ export default function UserListPage() {
           escapeCsv(item.mobile || "-"),
           escapeCsv(item.branch_code || "-"),
           escapeCsv(item.branch_name || "-"),
-          escapeCsv((item.roles || []).join("; ") || "-"),
+          /* [OLD CODE - COMMENTED OUT]: escapeCsv((item.roles || []).join("; ") || "-"), */
+          escapeCsv((item.roles || []).map(formatRoleLabel).join("; ") || "-"),
           escapeCsv(item.status || "-"),
           escapeCsv(formatDate(item.last_login_at)),
           escapeCsv(formatDate(item.created_at)),
@@ -404,16 +422,24 @@ export default function UserListPage() {
                       <div className="flex flex-wrap gap-1">
                         {item.roles && item.roles.length > 0 ? (
                           item.roles.map((r, i) => (
+                            /* [OLD CODE - COMMENTED OUT]
                             <span
                               key={i}
                               className="px-2 py-0.5 rounded-md bg-blue-50 border border-blue-200 text-blue-700 text-[10px] font-extrabold uppercase"
                             >
                               {r}
                             </span>
+                            */
+                            <span
+                              key={i}
+                              className={`px-2 py-0.5 rounded-md border text-[10px] font-extrabold ${getRoleBadge(r)}`}
+                            >
+                              {formatRoleLabel(r)}
+                            </span>
                           ))
                         ) : (
                           <span className="px-2 py-0.5 rounded-md bg-neutral-100 text-neutral-600 text-[10px] font-bold">
-                            User
+                            Branch User
                           </span>
                         )}
                       </div>

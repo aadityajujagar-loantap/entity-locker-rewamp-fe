@@ -1,4 +1,4 @@
-import { getPortalApiBaseUrl } from "@/lib/auth";
+import { getPortalApiBaseUrl, handleUnauthorizedStatus } from "@/lib/auth";
 import { DashboardSummaryData, DashboardSummaryApiResponse } from "@/services/requestList";
 
 export interface MonthlyTrendItem {
@@ -86,6 +86,10 @@ export async function fetchDashboardSummary(accessToken: string): Promise<Dashbo
     cache: "no-store",
   });
 
+  if (handleUnauthorizedStatus(response.status)) {
+    throw new Error("Session expired or unauthorized. Redirecting to login...");
+  }
+
   const payload: unknown = await response.json().catch(() => null);
 
   if (!response.ok) {
@@ -118,6 +122,10 @@ export async function fetchDashboardReports(accessToken: string): Promise<Dashbo
     },
     cache: "no-store",
   });
+
+  if (handleUnauthorizedStatus(response.status)) {
+    throw new Error("Session expired or unauthorized. Redirecting to login...");
+  }
 
   const payload: unknown = await response.json().catch(() => null);
 

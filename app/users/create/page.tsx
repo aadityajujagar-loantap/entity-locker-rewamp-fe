@@ -38,9 +38,35 @@ export default function CreateUserPage() {
   const [success, setSuccess] = useState<string | null>(null);
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
+    const { name, value } = e.target;
+    let sanitizedValue = value;
+
+    if (name === "employee_id") {
+      /* [OLD CODE - COMMENTED OUT]: sanitizedValue = value.replace(/\D/g, "").slice(0, 5); */
+      // Allow numeric digits only, max 4 digits (1 to 9998)
+      sanitizedValue = value.replace(/\D/g, "").slice(0, 4);
+    } else if (name === "name") {
+      // Allow letters and spaces only, max length 100
+      sanitizedValue = value.replace(/[^A-Za-z\s]/g, "").slice(0, 100);
+    } else if (name === "mobile") {
+      // Allow numeric digits only, max length 10
+      sanitizedValue = value.replace(/\D/g, "").slice(0, 10);
+    } else if (name === "branch_code") {
+      // Allow numeric digits only, max length 4
+      sanitizedValue = value.replace(/\D/g, "").slice(0, 4);
+    } else if (name === "branch_name") {
+      sanitizedValue = value.slice(0, 100);
+    }
+
+    /* [OLD CODE - COMMENTED OUT]
     setFormData((prev) => ({
       ...prev,
       [e.target.name]: e.target.value,
+    }));
+    */
+    setFormData((prev) => ({
+      ...prev,
+      [name]: sanitizedValue,
     }));
   };
 
@@ -49,6 +75,58 @@ export default function CreateUserPage() {
     setLoading(true);
     setError(null);
     setSuccess(null);
+
+    /* [OLD CODE - COMMENTED OUT]
+    if (!/^\d{5}$/.test(formData.employee_id)) {
+      setError("Employee ID must be exactly 5 numeric digits.");
+      setLoading(false);
+      return;
+    }
+    */
+    const empIdNum = Number(formData.employee_id);
+    if (!/^\d{1,4}$/.test(formData.employee_id) || empIdNum <= 0 || empIdNum >= 9999) {
+      setError("Employee ID must be a number greater than 0 and less than 9999.");
+      setLoading(false);
+      return;
+    }
+
+    const trimmedName = formData.name.trim();
+    if (!trimmedName || !/^[A-Za-z ]+$/.test(trimmedName)) {
+      setError("Full Name must contain only letters and spaces (no numbers or special characters).");
+      setLoading(false);
+      return;
+    }
+
+    if (trimmedName.length > 100) {
+      setError("Full Name must not exceed 100 characters.");
+      setLoading(false);
+      return;
+    }
+
+    const trimmedEmail = formData.email.trim();
+    if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      setError("Please enter a valid email address.");
+      setLoading(false);
+      return;
+    }
+
+    if (formData.mobile && !/^\d{10}$/.test(formData.mobile)) {
+      setError("Mobile Number must be exactly 10 numeric digits.");
+      setLoading(false);
+      return;
+    }
+
+    if (!formData.password || formData.password.length < 8) {
+      setError("Password must be at least 8 characters long.");
+      setLoading(false);
+      return;
+    }
+
+    if (formData.branch_code && !/^\d{4}$/.test(formData.branch_code)) {
+      setError("Branch Code must be exactly 4 numeric digits.");
+      setLoading(false);
+      return;
+    }
 
     const session = getAuthSession();
     if (!session?.accessToken) {
@@ -150,13 +228,18 @@ export default function CreateUserPage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-[12.5px]">
             <div>
               <label className="block font-bold text-[#10142d] mb-1">Employee ID *</label>
+              {/* [OLD CODE - COMMENTED OUT]: placeholder="e.g. EMP-1002" */}
               <input
                 type="text"
                 name="employee_id"
+                inputMode="numeric"
+                maxLength={4}
+                pattern="\d{1,4}"
+                title="Employee ID must be a number greater than 0 and less than 9999"
                 required
                 value={formData.employee_id}
                 onChange={handleChange}
-                placeholder="e.g. EMP-1002"
+                placeholder="e.g. 1002 (1 - 9998)"
                 className="w-full px-3 py-2 rounded-lg bg-neutral-50 border border-[#e3e4ee] outline-none focus:border-[#0089CF] focus:bg-white text-[12.5px]"
               />
             </div>
@@ -179,6 +262,9 @@ export default function CreateUserPage() {
               <input
                 type="text"
                 name="name"
+                maxLength={100}
+                pattern="[A-Za-z ]+"
+                title="Full Name must contain only letters and spaces (max 100 characters)"
                 required
                 value={formData.name}
                 onChange={handleChange}
@@ -205,6 +291,10 @@ export default function CreateUserPage() {
               <input
                 type="tel"
                 name="mobile"
+                inputMode="numeric"
+                maxLength={10}
+                pattern="\d{10}"
+                title="Mobile Number must be exactly 10 numeric digits"
                 value={formData.mobile}
                 onChange={handleChange}
                 placeholder="e.g. 9876543210"
@@ -217,6 +307,7 @@ export default function CreateUserPage() {
               <input
                 type="password"
                 name="password"
+                minLength={8}
                 required
                 value={formData.password}
                 onChange={handleChange}
@@ -227,12 +318,17 @@ export default function CreateUserPage() {
 
             <div>
               <label className="block font-bold text-[#10142d] mb-1">Branch Code</label>
+              {/* [OLD CODE - COMMENTED OUT]: placeholder="e.g. BOM001" */}
               <input
                 type="text"
                 name="branch_code"
+                inputMode="numeric"
+                maxLength={4}
+                pattern="\d{4}"
+                title="Branch Code must be exactly 4 numeric digits"
                 value={formData.branch_code}
                 onChange={handleChange}
-                placeholder="e.g. BOM001"
+                placeholder="e.g. 0001 (4 digits)"
                 className="w-full px-3 py-2 rounded-lg bg-neutral-50 border border-[#e3e4ee] outline-none focus:border-[#0089CF] focus:bg-white text-[12.5px]"
               />
             </div>
@@ -242,6 +338,7 @@ export default function CreateUserPage() {
               <input
                 type="text"
                 name="branch_name"
+                maxLength={100}
                 value={formData.branch_name}
                 onChange={handleChange}
                 placeholder="e.g. Pune Main Branch"
@@ -257,9 +354,13 @@ export default function CreateUserPage() {
                 onChange={handleChange}
                 className="w-full px-3 py-2 rounded-lg bg-neutral-50 border border-[#e3e4ee] outline-none focus:border-[#0089CF] focus:bg-white text-[12.5px]"
               >
+                {/* [OLD CODE - COMMENTED OUT]
                 <option value="branch_user">User</option>
                 <option value="admin">Administrator</option>
                 <option value="branch_manager">Requester</option>
+                */}
+                <option value="branch_user">Branch User</option>
+                <option value="admin">Admin</option>
               </select>
             </div>
 

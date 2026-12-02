@@ -672,14 +672,14 @@ export default function EntityListPage() {
                             </div>
                           )}
 
-                          {(selectedEntity.consent_details?.authorization_url || selectedEntity.consent_url) && (
+                          {/* {(selectedEntity.consent_details?.authorization_url || selectedEntity.consent_url) && (
                             <div className="mt-1 p-2 rounded-lg bg-neutral-50 border border-neutral-200">
                               <div className="text-[10px] font-semibold text-[#5e6272]">Active Consent Link</div>
                               <div className="text-[11px] font-mono text-[#0089CF] truncate mt-0.5">
                                 {selectedEntity.consent_details?.authorization_url || selectedEntity.consent_url}
                               </div>
                             </div>
-                          )}
+                          )} */}
                         </div>
                       </div>
                     );

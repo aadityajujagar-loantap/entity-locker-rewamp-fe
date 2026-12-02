@@ -201,6 +201,14 @@ export function clearAuthSession() {
   notifyAuthSessionChanged();
 }
 
+export function handleUnauthorizedStatus(status: number): boolean {
+  if (status === 401) {
+    clearAuthSession();
+    return true;
+  }
+  return false;
+}
+
 export function subscribeAuthSession(onStoreChange: () => void) {
   if (typeof window === "undefined") {
     return () => {};

@@ -140,7 +140,31 @@ function mapBackendStatusToLabel(status?: string | null): string {
   return status.charAt(0).toUpperCase() + status.slice(1);
 }
 
-function extractPurposeFromUrl(url?: string | null): string {
+function formatPurposeLabel(rawPurpose?: string | null): string {
+  if (!rawPurpose) return "KYC Verification";
+  const normalized = rawPurpose.toLowerCase().trim();
+  const PURPOSE_LABELS: Record<string, string> = {
+    kyc: "KYC Verification",
+    verification: "Identity Verification",
+    compliance: "Regulatory Compliance",
+    availing_services: "Availing Banking Services",
+    educational: "Educational Verification",
+    loan: "Loan Processing",
+    account_opening: "Account Opening",
+  };
+  if (PURPOSE_LABELS[normalized]) {
+    return PURPOSE_LABELS[normalized];
+  }
+  return rawPurpose
+    .replace(/_/g, " ")
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+function extractPurposeFromUrl(url?: string | null, directPurpose?: string | null): string {
+  if (directPurpose && directPurpose.trim()) {
+    return formatPurposeLabel(directPurpose);
+  }
+  /* [OLD CODE - COMMENTED OUT]
   if (!url) return "Verification";
   try {
     const urlObj = new URL(url);
@@ -156,6 +180,21 @@ function extractPurposeFromUrl(url?: string | null): string {
     if (match && match[1]) {
       const decoded = decodeURIComponent(match[1]);
       return decoded.charAt(0).toUpperCase() + decoded.slice(1);
+    }
+  }
+  return "KYC Verification";
+  */
+  if (!url) return "Verification";
+  try {
+    const urlObj = new URL(url);
+    const purpose = urlObj.searchParams.get("purpose");
+    if (purpose) {
+      return formatPurposeLabel(purpose);
+    }
+  } catch {
+    const match = url.match(/[?&]purpose=([^&]+)/i);
+    if (match && match[1]) {
+      return formatPurposeLabel(decodeURIComponent(match[1]));
     }
   }
   return "KYC Verification";
@@ -228,7 +267,8 @@ export default function RequestListPage() {
       const mobile = item.entity_mobile || item.entity?.entity_mobile || "-";
       const email = item.entity_email || item.entity?.entity_email || "-";
       const refNumber = item.state ? item.state.slice(0, 14) : item.entity_id;
-      const purpose = extractPurposeFromUrl(item.authorization_url);
+      /* [OLD CODE - COMMENTED OUT]: const purpose = extractPurposeFromUrl(item.authorization_url); */
+      const purpose = extractPurposeFromUrl(item.authorization_url, item.purpose);
       const statusLabel = mapBackendStatusToLabel(item.status);
 
       // Group documents if available
@@ -531,12 +571,14 @@ export default function RequestListPage() {
       }
     }
 
+    /* [OLD CODE - COMMENTED OUT]
     const confirmOpen = window.confirm(
       `Consent Authorization URL copied to clipboard!\n\nWould you like to open it in a new window now for testing?\n\n${req.authorizationUrl}`
     );
     if (confirmOpen) {
       window.open(req.authorizationUrl, "_blank", "noopener,noreferrer");
     }
+    */
   };
 
   // Derive metric card values from summary
@@ -800,14 +842,15 @@ export default function RequestListPage() {
                           </button>
 
                           {/* Action Resend / Copy Link */}
+                          {/* [OLD CODE - COMMENTED OUT]: disabled={req.status === "Consent Approved" || req.status === "Expired"} */}
                           <button
-                            disabled={req.status === "Consent Approved" || req.status === "Expired"}
+                            disabled={req.status === "Consent Approved" || req.status === "Expired" || req.status === "Consent Rejected"}
                             onClick={() => handleCopyOrOpenConsentLink(req)}
-                            className={`p-1.5 rounded-md hover:bg-neutral-100 transition-colors cursor-pointer shrink-0 ${req.status === "Consent Approved" || req.status === "Expired"
-                                ? "text-neutral-300 pointer-events-none"
-                                : copiedUrlId === req.id
-                                  ? "text-green-600 bg-green-50"
-                                  : "text-[#5e6272] hover:text-[#0089CF]"
+                            className={`p-1.5 rounded-md hover:bg-neutral-100 transition-colors cursor-pointer shrink-0 ${req.status === "Consent Approved" || req.status === "Expired" || req.status === "Consent Rejected"
+                              ? "text-neutral-300 pointer-events-none"
+                              : copiedUrlId === req.id
+                                ? "text-green-600 bg-green-50"
+                                : "text-[#5e6272] hover:text-[#0089CF]"
                               }`}
                             title={
                               req.authorizationUrl
@@ -825,8 +868,8 @@ export default function RequestListPage() {
                             disabled={req.status !== "Consent Approved"}
                             onClick={() => openDocumentsPreview(req)}
                             className={`p-1.5 rounded-md hover:bg-neutral-100 transition-colors cursor-pointer shrink-0 ${req.status !== "Consent Approved"
-                                ? "text-neutral-300 pointer-events-none"
-                                : "text-[#5e6272] hover:text-[#0089CF]"
+                              ? "text-neutral-300 pointer-events-none"
+                              : "text-[#5e6272] hover:text-[#0089CF]"
                               }`}
                             title="View & Download Real Documents"
                           >
@@ -962,7 +1005,7 @@ export default function RequestListPage() {
                       {selectedRequest.email}
                     </span>
                   </div>
-                  <div className="flex justify-between">
+                  {/* <div className="flex justify-between">
                     <span className="text-text-mid font-semibold">Reference (State)</span>
                     <span
                       className="font-mono text-[11px] font-bold text-[#10142d] text-right truncate max-w-[160px]"
@@ -970,7 +1013,7 @@ export default function RequestListPage() {
                     >
                       {selectedRequest.refNumber}
                     </span>
-                  </div>
+                  </div> */}
                 </div>
               </div>
 
@@ -1186,14 +1229,14 @@ export default function RequestListPage() {
                             type="button"
                             onClick={() => setSelectedSampleDoc(doc)}
                             className={`flex w-full gap-2.5 rounded-[10px] border p-2.5 text-left transition-all cursor-pointer ${isActive
-                                ? "border-[#0089CF] bg-[#eef6ff] shadow-sm"
-                                : "border-neutral-200/80 bg-white hover:border-[#0089CF]/40 hover:bg-neutral-50"
+                              ? "border-[#0089CF] bg-[#eef6ff] shadow-sm"
+                              : "border-neutral-200/80 bg-white hover:border-[#0089CF]/40 hover:bg-neutral-50"
                               }`}
                           >
                             <div
                               className={`grid h-9 w-9 shrink-0 place-items-center rounded-[8px] ${doc.fileKind === "image"
-                                  ? "bg-purple-50 text-purple-600"
-                                  : "bg-blue-50 text-[#0089CF]"
+                                ? "bg-purple-50 text-purple-600"
+                                : "bg-blue-50 text-[#0089CF]"
                                 }`}
                             >
                               {doc.fileKind === "image" ? <ImageIcon size={16} /> : <FileText size={16} />}
@@ -1224,8 +1267,8 @@ export default function RequestListPage() {
                             type="button"
                             onClick={() => loadSingleDocumentContent(doc)}
                             className={`flex w-full gap-2.5 rounded-[10px] border p-2.5 text-left transition-all cursor-pointer ${isActive
-                                ? "border-[#0089CF] bg-[#eef6ff] shadow-sm"
-                                : "border-neutral-200/80 bg-white hover:border-[#0089CF]/40 hover:bg-neutral-50"
+                              ? "border-[#0089CF] bg-[#eef6ff] shadow-sm"
+                              : "border-neutral-200/80 bg-white hover:border-[#0089CF]/40 hover:bg-neutral-50"
                               }`}
                           >
                             <div

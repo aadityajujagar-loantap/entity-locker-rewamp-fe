@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
+import { useRouter } from "next/navigation";
 import {
   FileText,
   Hourglass,
@@ -17,7 +18,7 @@ import {
   Building2,
   Activity,
 } from "lucide-react";
-import { getAuthSession } from "@/lib/auth";
+import { clearAuthSession, getAuthSession } from "@/lib/auth";
 import {
   fetchDashboardSummary,
   fetchDashboardReports,
@@ -27,12 +28,27 @@ import {
 import { DashboardSummaryData } from "@/services/requestList";
 
 export default function DashboardPage() {
+  const router = useRouter();
   const [summary, setSummary] = useState<DashboardSummaryData | null>(null);
   const [reports, setReports] = useState<DashboardReportsData | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [lastUpdated, setLastUpdated] = useState<string>("-");
-  const sessionTimeout = "29:45";
+  const [remainingSeconds, setRemainingSeconds] = useState<number>(() => {
+    const session = getAuthSession();
+    if (!session?.expiresAt) return 0;
+    return Math.max(0, Math.floor((session.expiresAt - Date.now()) / 1000));
+  });
+
+  const formatRemainingTime = (totalSeconds: number): string => {
+    const hrs = Math.floor(totalSeconds / 3600);
+    const mins = Math.floor((totalSeconds % 3600) / 60);
+    const secs = totalSeconds % 60;
+    const pad = (n: number) => String(n).padStart(2, "0");
+    return hrs > 0 ? `${pad(hrs)}:${pad(mins)}:${pad(secs)}` : `${pad(mins)}:${pad(secs)}`;
+  };
+
+  const sessionTimeout = formatRemainingTime(remainingSeconds);
 
   // Fetch real-time dashboard data from both summary & reports APIs
   const loadDashboardData = useCallback(async () => {
@@ -43,6 +59,7 @@ export default function DashboardPage() {
     setError(null);
 
     try {
+      /* [OLD CODE - COMMENTED OUT]
       const [summaryRes, reportsRes] = await Promise.all([
         fetchDashboardSummary(session.accessToken).catch((err) => {
           console.warn("Summary fetch error:", err);
@@ -56,6 +73,38 @@ export default function DashboardPage() {
 
       if (summaryRes) setSummary(summaryRes);
       if (reportsRes) setReports(reportsRes);
+      */
+
+      const [summaryResult, reportsResult] = await Promise.allSettled([
+        fetchDashboardSummary(session.accessToken),
+        fetchDashboardReports(session.accessToken),
+      ]);
+
+      const errorMessages: string[] = [];
+
+      if (summaryResult.status === "fulfilled") {
+        setSummary(summaryResult.value);
+      } else {
+        const msg = summaryResult.reason instanceof Error
+          ? summaryResult.reason.message
+          : "Failed to load dashboard summary.";
+        console.warn("Summary fetch error:", summaryResult.reason);
+        errorMessages.push(msg);
+      }
+
+      if (reportsResult.status === "fulfilled") {
+        setReports(reportsResult.value);
+      } else {
+        const msg = reportsResult.reason instanceof Error
+          ? reportsResult.reason.message
+          : "Failed to load dashboard reports.";
+        console.warn("Reports fetch error:", reportsResult.reason);
+        errorMessages.push(msg);
+      }
+
+      if (errorMessages.length > 0) {
+        setError(errorMessages[0]);
+      }
 
       setLastUpdated(
         new Date().toLocaleDateString("en-IN", {
@@ -79,6 +128,39 @@ export default function DashboardPage() {
     loadDashboardData();
   }, [loadDashboardData]);
 
+  useEffect(() => {
+    const updateRemaining = () => {
+      const session = getAuthSession();
+      if (!session?.expiresAt) {
+        setRemainingSeconds(0);
+        clearAuthSession();
+        router.replace("/login");
+        return false;
+      }
+
+      const secs = Math.max(0, Math.floor((session.expiresAt - Date.now()) / 1000));
+      setRemainingSeconds(secs);
+
+      if (secs <= 0) {
+        clearAuthSession();
+        router.replace("/login");
+        return false;
+      }
+
+      return true;
+    };
+
+    if (!updateRemaining()) return;
+
+    const timer = setInterval(() => {
+      if (!updateRemaining()) {
+        clearInterval(timer);
+      }
+    }, 1000);
+
+    return () => clearInterval(timer);
+  }, [router]);
+
   // Derived metrics from live API response
   const totalRequests = summary?.consent_request_summary?.total_consent_requests ?? 0;
   const pendingConsents = summary?.consent_request_summary?.status_wise?.pending ?? 0;
@@ -86,8 +168,10 @@ export default function DashboardPage() {
     (summary?.consent_request_summary?.status_wise?.authorized ?? 0) +
     (summary?.consent_request_summary?.status_wise?.approved ?? 0);
   const failedConsents = summary?.consent_request_summary?.status_wise?.failed ?? 0;
+  const rejectedStatusConsents = summary?.consent_request_summary?.status_wise?.rejected ?? 0;
+  const rejectedOnlyConsents = failedConsents + rejectedStatusConsents;
   const expiredConsents = summary?.consent_request_summary?.status_wise?.expired ?? 0;
-  const rejectedConsents = failedConsents + expiredConsents + (summary?.consent_request_summary?.status_wise?.rejected ?? 0);
+  const rejectedConsents = rejectedOnlyConsents + expiredConsents;
 
   const totalDocuments = summary?.document_request_summary?.total_documents ?? 0;
   const docsDownloaded = summary?.document_request_summary?.download_status_wise?.DOWNLOADED ?? 0;
@@ -96,6 +180,7 @@ export default function DashboardPage() {
   const selfUploadedDocs = summary?.document_request_summary?.source_wise?.SELF_UPLOADED ?? 0;
 
   // Compute Donut Chart Angles & Segments dynamically
+  /* [OLD CODE - COMMENTED OUT]
   const donutTotal = totalRequests > 0 ? totalRequests : 1;
   const circumference = 251.2; // 2 * PI * 40
   const approvedPct = (approvedConsents / donutTotal) * 100;
@@ -106,26 +191,46 @@ export default function DashboardPage() {
   const approvedOffset = circumference - (circumference * approvedPct) / 100;
   const pendingOffset = approvedOffset - (circumference * pendingPct) / 100;
   const rejectedOffset = pendingOffset - (circumference * rejectedPct) / 100;
+  */
+  const statusSum = approvedConsents + pendingConsents + rejectedOnlyConsents + expiredConsents;
+  const donutTotal = statusSum > 0 ? statusSum : (totalRequests > 0 ? totalRequests : 1);
+  const circumference = 2 * Math.PI * 40; // ~251.3274
+
+  const approvedPct = statusSum > 0 ? (approvedConsents / donutTotal) * 100 : 0;
+  const pendingPct = statusSum > 0 ? (pendingConsents / donutTotal) * 100 : 0;
+  const rejectedPct = statusSum > 0 ? (rejectedOnlyConsents / donutTotal) * 100 : 0;
+  const expiredPct = statusSum > 0 ? (expiredConsents / donutTotal) * 100 : 0;
+
+  const approvedLen = (circumference * approvedPct) / 100;
+  const pendingLen = (circumference * pendingPct) / 100;
+  const rejectedLen = (circumference * rejectedPct) / 100;
+  const expiredLen = (circumference * expiredPct) / 100;
+
+  const approvedOffset = 0;
+  const pendingOffset = -approvedLen;
+  const rejectedOffset = -(approvedLen + pendingLen);
+  const expiredOffset = -(approvedLen + pendingLen + rejectedLen);
 
   // Compute Line Chart SVG Paths dynamically based on 6-month reports
   const trendItems: MonthlyTrendItem[] =
     reports?.requests_trend_monthly && reports.requests_trend_monthly.length > 0
       ? reports.requests_trend_monthly
       : [
-          { month: "Month 1", year_month: "1", document_requests: 0, consent_requests: 0, entities_registered: 0 },
-          { month: "Month 2", year_month: "2", document_requests: 0, consent_requests: 0, entities_registered: 0 },
-          { month: "Month 3", year_month: "3", document_requests: 0, consent_requests: 0, entities_registered: 0 },
-          { month: "Month 4", year_month: "4", document_requests: 0, consent_requests: 0, entities_registered: 0 },
-          { month: "Month 5", year_month: "5", document_requests: 0, consent_requests: 0, entities_registered: 0 },
-          { month: "Month 6", year_month: "6", document_requests: 0, consent_requests: 0, entities_registered: 0 },
-        ];
+        { month: "Month 1", year_month: "1", document_requests: 0, consent_requests: 0, entities_registered: 0 },
+        { month: "Month 2", year_month: "2", document_requests: 0, consent_requests: 0, entities_registered: 0 },
+        { month: "Month 3", year_month: "3", document_requests: 0, consent_requests: 0, entities_registered: 0 },
+        { month: "Month 4", year_month: "4", document_requests: 0, consent_requests: 0, entities_registered: 0 },
+        { month: "Month 5", year_month: "5", document_requests: 0, consent_requests: 0, entities_registered: 0 },
+        { month: "Month 6", year_month: "6", document_requests: 0, consent_requests: 0, entities_registered: 0 },
+      ];
 
-  const maxVal = Math.max(
-    10,
+  const rawMaxVal = Math.max(
+    0,
     ...trendItems.map((item) =>
       Math.max(item.consent_requests || 0, item.document_requests || 0, item.entities_registered || 0)
     )
   );
+  const maxVal = Math.max(8, Math.ceil(rawMaxVal / 4) * 4);
 
   const getPoints = (accessor: (it: MonthlyTrendItem) => number) => {
     const xStart = 50;
@@ -289,7 +394,8 @@ export default function DashboardPage() {
               { label: "Total Requests", value: totalRequests, style: "text-[#10142d]", bg: "bg-blue-50/60" },
               { label: "Pending Consents", value: pendingConsents, style: "text-[#ea580c]" },
               { label: "Approved Consents", value: approvedConsents, style: "text-[#16a34a]" },
-              { label: "Rejected Consents", value: failedConsents, style: "text-[#dc2626]" },
+              /* [OLD CODE - COMMENTED OUT]: { label: "Rejected Consents", value: failedConsents, style: "text-[#dc2626]" }, */
+              { label: "Rejected Consents", value: rejectedOnlyConsents, style: "text-[#dc2626]" },
               { label: "Expired Consents", value: expiredConsents, style: "text-neutral-500" },
             ].map((item, idx) => (
               <div key={idx} className={`flex items-center justify-between text-[13px] font-semibold py-1.5 px-2.5 rounded-lg ${item.bg || ""}`}>
@@ -338,16 +444,18 @@ export default function DashboardPage() {
 
           <div className="relative h-[220px] w-full flex items-center justify-center">
             <svg viewBox="0 0 400 200" className="w-full h-full">
-              {/* Grid Lines */}
+              {/* Grid Lines (evenly spaced for 100%, 75%, 50%, 25%, 0%) */}
               <line x1="40" y1="30" x2="380" y2="30" stroke="#f1f5f9" strokeWidth="1" />
-              <line x1="40" y1="70" x2="380" y2="70" stroke="#f1f5f9" strokeWidth="1" />
-              <line x1="40" y1="110" x2="380" y2="110" stroke="#f1f5f9" strokeWidth="1" />
-              <line x1="40" y1="150" x2="380" y2="150" stroke="#f1f5f9" strokeWidth="1" />
+              <line x1="40" y1="67.5" x2="380" y2="67.5" stroke="#f1f5f9" strokeWidth="1" />
+              <line x1="40" y1="105" x2="380" y2="105" stroke="#f1f5f9" strokeWidth="1" />
+              <line x1="40" y1="142.5" x2="380" y2="142.5" stroke="#f1f5f9" strokeWidth="1" />
               <line x1="40" y1="180" x2="380" y2="180" stroke="#e2e8f0" strokeWidth="1.5" />
 
               {/* Y Axis Labels */}
               <text x="32" y="34" fill="#94a3b8" fontSize="10" fontWeight="bold" textAnchor="end">{maxVal}</text>
-              <text x="32" y="110" fill="#94a3b8" fontSize="10" fontWeight="bold" textAnchor="end">{Math.round(maxVal / 2)}</text>
+              <text x="32" y="71.5" fill="#94a3b8" fontSize="10" fontWeight="bold" textAnchor="end">{(maxVal * 3) / 4}</text>
+              <text x="32" y="109" fill="#94a3b8" fontSize="10" fontWeight="bold" textAnchor="end">{maxVal / 2}</text>
+              <text x="32" y="146.5" fill="#94a3b8" fontSize="10" fontWeight="bold" textAnchor="end">{maxVal / 4}</text>
               <text x="32" y="184" fill="#94a3b8" fontSize="10" fontWeight="bold" textAnchor="end">0</text>
 
               {/* Dynamic Path: Consents (Blue) */}
@@ -370,9 +478,32 @@ export default function DashboardPage() {
                 className="transition-all duration-500"
               />
 
-              {/* Circles on Points */}
+              {/* Circles & Value Labels on Document Points */}
+              {docPoints.map((p, i) => (
+                <g key={`dp-${i}`}>
+                  <circle cx={p.x} cy={p.y} r="3" fill="#16a34a" stroke="white" strokeWidth="1.2">
+                    <title>{`${trendItems[i]?.month || `M${i + 1}`}: ${p.val} Documents`}</title>
+                  </circle>
+                  {p.val > 0 && (
+                    <text x={p.x} y={p.y + 12} fill="#16a34a" fontSize="8.5" fontWeight="bold" textAnchor="middle">
+                      {p.val}
+                    </text>
+                  )}
+                </g>
+              ))}
+
+              {/* Circles & Value Labels on Consent Points */}
               {consentPoints.map((p, i) => (
-                <circle key={`cp-${i}`} cx={p.x} cy={p.y} r="3.5" fill="#2563eb" stroke="white" strokeWidth="1.5" />
+                <g key={`cp-${i}`}>
+                  <circle cx={p.x} cy={p.y} r="3.5" fill="#2563eb" stroke="white" strokeWidth="1.5">
+                    <title>{`${trendItems[i]?.month || `M${i + 1}`}: ${p.val} Consent Requests`}</title>
+                  </circle>
+                  {p.val > 0 && (
+                    <text x={p.x} y={p.y - 8} fill="#2563eb" fontSize="9" fontWeight="bold" textAnchor="middle">
+                      {p.val}
+                    </text>
+                  )}
+                </g>
               ))}
 
               {/* X Axis Month Labels */}
@@ -407,7 +538,7 @@ export default function DashboardPage() {
                 <circle cx="50" cy="50" r="40" fill="transparent" stroke="#f1f5f9" strokeWidth="11" />
 
                 {/* Approved Segment */}
-                {approvedPct > 0 && (
+                {approvedLen > 0 && (
                   <circle
                     cx="50"
                     cy="50"
@@ -415,14 +546,14 @@ export default function DashboardPage() {
                     fill="transparent"
                     stroke="#16a34a"
                     strokeWidth="11"
-                    strokeDasharray={circumference}
+                    strokeDasharray={`${approvedLen} ${circumference}`}
                     strokeDashoffset={approvedOffset}
                     className="transition-all duration-700"
                   />
                 )}
 
                 {/* Pending Segment */}
-                {pendingPct > 0 && (
+                {pendingLen > 0 && (
                   <circle
                     cx="50"
                     cy="50"
@@ -430,14 +561,14 @@ export default function DashboardPage() {
                     fill="transparent"
                     stroke="#ea580c"
                     strokeWidth="11"
-                    strokeDasharray={circumference}
+                    strokeDasharray={`${pendingLen} ${circumference}`}
                     strokeDashoffset={pendingOffset}
                     className="transition-all duration-700"
                   />
                 )}
 
-                {/* Rejected Segment */}
-                {rejectedPct > 0 && (
+                {/* Rejected / Failed Segment */}
+                {rejectedLen > 0 && (
                   <circle
                     cx="50"
                     cy="50"
@@ -445,8 +576,23 @@ export default function DashboardPage() {
                     fill="transparent"
                     stroke="#dc2626"
                     strokeWidth="11"
-                    strokeDasharray={circumference}
+                    strokeDasharray={`${rejectedLen} ${circumference}`}
                     strokeDashoffset={rejectedOffset}
+                    className="transition-all duration-700"
+                  />
+                )}
+
+                {/* Expired Segment */}
+                {expiredLen > 0 && (
+                  <circle
+                    cx="50"
+                    cy="50"
+                    r="40"
+                    fill="transparent"
+                    stroke="#64748b"
+                    strokeWidth="11"
+                    strokeDasharray={`${expiredLen} ${circumference}`}
+                    strokeDashoffset={expiredOffset}
                     className="transition-all duration-700"
                   />
                 )}
@@ -486,12 +632,13 @@ export default function DashboardPage() {
                   <span className="w-2.5 h-2.5 bg-[#dc2626] rounded-full shrink-0" /> Rejected / Failed
                 </span>
                 <span className="text-[#10142d] font-extrabold">
-                  {failedConsents} ({rejectedPct.toFixed(1)}%)
+                  {/* [OLD CODE - COMMENTED OUT]: {failedConsents} ({rejectedPct.toFixed(1)}%) */}
+                  {rejectedOnlyConsents} ({rejectedPct.toFixed(1)}%)
                 </span>
               </div>
               <div className="flex justify-between items-center">
                 <span className="flex items-center gap-1.5">
-                  <span className="w-2.5 h-2.5 bg-[#94a3b8] rounded-full shrink-0" /> Expired
+                  <span className="w-2.5 h-2.5 bg-[#64748b] rounded-full shrink-0" /> Expired
                 </span>
                 <span className="text-[#10142d] font-extrabold">
                   {expiredConsents} ({expiredPct.toFixed(1)}%)

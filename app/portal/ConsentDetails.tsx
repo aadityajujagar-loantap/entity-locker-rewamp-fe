@@ -377,7 +377,7 @@ export default function ConsentDetails() {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-[12px]">
+            {/* <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-[12px]">
               <div className="p-3.5 rounded-xl bg-neutral-50 border border-neutral-200/80">
                 <div className="text-[11px] font-bold text-[#5e6272] uppercase">State Identifier</div>
                 <div className="text-[13px] font-extrabold text-[#10142d] mt-0.5 truncate">{data.state || "N/A"}</div>
@@ -392,7 +392,7 @@ export default function ConsentDetails() {
                 <div className="text-[11px] font-bold text-[#5e6272] uppercase">Authorization Code</div>
                 <div className="text-[12.5px] font-mono font-extrabold text-[#10142d] mt-0.5 truncate">{data.code || "Pending Authorization"}</div>
               </div>
-            </div>
+            </div> */}
           </div>
 
           {/* Grid 2: Consent Lifecycle & Validity Timestamps */}

@@ -288,6 +288,41 @@ function formatDateTime(isoString?: string | null): string {
   }
 }
 
+function formatFilterDateDisplay(isoDate: string): string {
+  if (!isoDate) return "dd/mm/yyyy";
+  const parts = isoDate.split("-");
+  if (parts.length !== 3) return isoDate;
+  return `${parts[2]}/${parts[1]}/${parts[0]}`;
+}
+
+function resolveDocumentStatus(hasPhysicalFile: boolean, consent?: ConsentRequestItem): string {
+  const rawStatus = (consent?.status || "").toLowerCase().trim();
+  if (rawStatus === "expired") {
+    return "Expired";
+  }
+
+  const isApproved = rawStatus === "authorized" || rawStatus === "approved";
+  const isRejected = rawStatus === "rejected" || rawStatus === "failed";
+
+  // If neither approved nor rejected, expire after consent_valid_till passes
+  if (!isApproved && !isRejected && consent?.consent_valid_till) {
+    const validTillTime = new Date(consent.consent_valid_till).getTime();
+    if (!isNaN(validTillTime) && validTillTime < Date.now()) {
+      return "Expired";
+    }
+  }
+
+  if (hasPhysicalFile) {
+    return "Available";
+  }
+
+  if (isRejected) {
+    return "Failed";
+  }
+
+  return "Processing";
+}
+
 export default function DocumentListPage() {
   const router = useRouter();
 
@@ -386,6 +421,7 @@ export default function DocumentListPage() {
           }
 
           const hasPhysicalFile = Boolean(d.has_file || d.storage_path || d.downloaded_at);
+          /* [OLD CODE - COMMENTED OUT]
           let docStatus = "Available";
           if (!hasPhysicalFile) {
             docStatus = consent?.status === "failed" ? "Failed" : "Processing";
@@ -393,6 +429,8 @@ export default function DocumentListPage() {
           if (consent?.status === "expired") {
             docStatus = "Expired";
           }
+          */
+          const docStatus = resolveDocumentStatus(hasPhysicalFile, consent);
 
           const docType = d.doctype || d.type || "KYC";
           const docName = d.name || d.description || `${docType} Document`;
@@ -401,7 +439,8 @@ export default function DocumentListPage() {
             ? Date.now() - rawDate.getTime() < 3 * 24 * 60 * 60 * 1000
             : false;
 
-          const key = `${d.entity_id}-${d.id}-${d.uri}`;
+          /* [OLD CODE - COMMENTED OUT]: const key = `${d.entity_id}-${d.id}-${d.uri}`; */
+          const key = `${d.entity_id}-${d.id}`;
           seenDocKeys.add(key);
 
           transformed.push({
@@ -473,6 +512,7 @@ export default function DocumentListPage() {
 
               const hasPhysicalFile = Boolean(cd.storage_path || cd.downloaded_at);
               const docType = cd.doctype || cd.type || "KYC";
+              const docStatus = resolveDocumentStatus(hasPhysicalFile, c);
 
               transformed.push({
                 rawId: cd.id,
@@ -482,7 +522,8 @@ export default function DocumentListPage() {
                 customerName: customerName,
                 docName: cd.name || `${docType} Verification Document`,
                 docType: docType,
-                status: hasPhysicalFile ? "Available" : "Processing",
+                /* [OLD CODE - COMMENTED OUT]: status: hasPhysicalFile ? "Available" : "Processing", */
+                status: docStatus,
                 receivedOn: formatDateTime(cd.downloaded_at || c.created_at),
                 isNew: false,
                 fileSize: formatFileSize(cd.size),
@@ -561,9 +602,20 @@ export default function DocumentListPage() {
     });
   }, [documents, searchQuery, selectedStatus, selectedType, startDate, endDate]);
 
+  // Dynamic Document Type Filter Options
+  const availableDocTypes = useMemo(() => {
+    const types = new Set<string>();
+    documents.forEach((doc) => {
+      if (doc.docType && doc.docType.trim()) {
+        types.add(doc.docType.trim());
+      }
+    });
+    return Array.from(types).sort((a, b) => a.localeCompare(b));
+  }, [documents]);
+
   // Dynamic Metrics Calculation
   const metrics = useMemo(() => {
-    const total = summaryData?.document_request_summary?.total_documents ?? documents.length;
+    const total = documents.length;
     const available = documents.filter((d) => d.status === "Available").length;
     const processing = documents.filter((d) => d.status === "Processing").length;
     // const failed = documents.filter((d) => d.status === "Failed").length;
@@ -832,31 +884,49 @@ export default function DocumentListPage() {
               </div>
               */}
 
-              {/* Working Interactive Calendar Date Range Filter */}
+              {/* Working Interactive Calendar Date Range Filter (DD/MM/YYYY Display) */}
               <div className="flex items-center gap-1.5 px-2.5 h-[38px] border border-[#e3e4ee] rounded-[10px] bg-white text-[12px] font-semibold text-[#10142d]">
                 <Calendar size={14} className="text-text-mid shrink-0" />
-                <input
-                  type="date"
-                  value={startDate}
-                  onChange={(e) => setStartDate(e.target.value)}
-                  className="bg-transparent text-[12px] font-bold text-[#10142d] outline-none cursor-pointer"
-                  title="From Date"
-                />
+                <div className="relative flex items-center px-1 h-full cursor-pointer">
+                  <span className={`text-[12px] font-bold whitespace-nowrap ${startDate ? "text-[#10142d]" : "text-[#9094a8]"}`}>
+                    {formatFilterDateDisplay(startDate)}
+                  </span>
+                  <input
+                    type="date"
+                    value={startDate}
+                    onChange={(e) => setStartDate(e.target.value)}
+                    onClick={(e) => {
+                      const el = e.currentTarget as HTMLInputElement & { showPicker?: () => void };
+                      el.showPicker?.();
+                    }}
+                    className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                    title="From Date (DD/MM/YYYY)"
+                  />
+                </div>
                 <span className="text-[#9094a8] text-[11px] font-bold">to</span>
-                <input
-                  type="date"
-                  value={endDate}
-                  onChange={(e) => setEndDate(e.target.value)}
-                  className="bg-transparent text-[12px] font-bold text-[#10142d] outline-none cursor-pointer"
-                  title="To Date"
-                />
+                <div className="relative flex items-center px-1 h-full cursor-pointer">
+                  <span className={`text-[12px] font-bold whitespace-nowrap ${endDate ? "text-[#10142d]" : "text-[#9094a8]"}`}>
+                    {formatFilterDateDisplay(endDate)}
+                  </span>
+                  <input
+                    type="date"
+                    value={endDate}
+                    onChange={(e) => setEndDate(e.target.value)}
+                    onClick={(e) => {
+                      const el = e.currentTarget as HTMLInputElement & { showPicker?: () => void };
+                      el.showPicker?.();
+                    }}
+                    className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                    title="To Date (DD/MM/YYYY)"
+                  />
+                </div>
                 {(startDate || endDate) && (
                   <button
                     onClick={() => {
                       setStartDate("");
                       setEndDate("");
                     }}
-                    className="p-1 text-neutral-400 hover:text-red-500 rounded transition-colors"
+                    className="p-1 text-neutral-400 hover:text-red-500 rounded transition-colors cursor-pointer"
                     title="Clear Date Filter"
                   >
                     <X size={12} />
@@ -884,6 +954,7 @@ export default function DocumentListPage() {
                 className="px-3.5 h-[38px] border border-[#e3e4ee] rounded-[10px] text-[13px] font-bold text-[#10142d] bg-white outline-none cursor-pointer"
               >
                 <option value="All Document Type">All Document Type</option>
+                {/* [OLD CODE - COMMENTED OUT]
                 <option value="KYC">KYC</option>
                 <option value="Business Information">Business Information</option>
                 <option value="Registration">Registration</option>
@@ -892,6 +963,12 @@ export default function DocumentListPage() {
                 <option value="Address">Address</option>
                 <option value="Bank Details">Bank Details</option>
                 <option value="Loan Document">Loan Document</option>
+                */}
+                {availableDocTypes.map((docType) => (
+                  <option key={docType} value={docType}>
+                    {docType}
+                  </option>
+                ))}
               </select>
 
               {/* Search Bar */}
@@ -975,11 +1052,13 @@ export default function DocumentListPage() {
                       <td className="py-3.5 px-4">
                         <div className="flex items-center gap-2 font-bold text-[#10142d]">
                           <span>{item.docName}</span>
+                          {/* [OLD CODE - COMMENTED OUT: Removed New badge per requirement]
                           {item.isNew && (
                             <span className="text-[8.5px] font-extrabold px-1.5 py-0.5 rounded-full bg-purple-100 text-purple-700 tracking-wide uppercase">
                               New
                             </span>
                           )}
+                          */}
                         </div>
                       </td>
                       <td className="py-3.5 px-4 text-[#5e6272]">{item.docType}</td>
@@ -1016,14 +1095,14 @@ export default function DocumentListPage() {
                             <Download size={15} />
                           </button>
 
-                          <button
+                          {/*<button
                             onClick={() => setSelectedDoc(item)}
                             className="p-1.5 rounded-md hover:bg-neutral-100 text-[#5e6272] transition-colors cursor-pointer shrink-0"
                             title="Show Document Details"
                           >
                             <MoreVertical size={15} />
-                          </button>
-
+                          </button> 
+                            */}
                         </div>
                       </td>
                     </tr>
@@ -1038,6 +1117,7 @@ export default function DocumentListPage() {
             <span>
               Showing {filteredDocuments.length === 0 ? 0 : (currentPage - 1) * pageSize + 1} to{" "}
               {Math.min(currentPage * pageSize, filteredDocuments.length)} of {filteredDocuments.length} entries
+              {filteredDocuments.length !== documents.length && ` (filtered from ${documents.length} total)`}
             </span>
             <div className="flex items-center gap-4">
               <div className="flex items-center gap-1">

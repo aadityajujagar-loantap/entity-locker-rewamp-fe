@@ -234,7 +234,31 @@ function mapBackendStatusToLabel(status?: string | null): string {
   return status.charAt(0).toUpperCase() + status.slice(1);
 }
 
-function extractPurposeFromUrl(url?: string | null): string {
+function formatPurposeLabel(rawPurpose?: string | null): string {
+  if (!rawPurpose) return "KYC Verification";
+  const normalized = rawPurpose.toLowerCase().trim();
+  const PURPOSE_LABELS: Record<string, string> = {
+    kyc: "KYC Verification",
+    verification: "Identity Verification",
+    compliance: "Regulatory Compliance",
+    availing_services: "Availing Banking Services",
+    educational: "Educational Verification",
+    loan: "Loan Processing",
+    account_opening: "Account Opening",
+  };
+  if (PURPOSE_LABELS[normalized]) {
+    return PURPOSE_LABELS[normalized];
+  }
+  return rawPurpose
+    .replace(/_/g, " ")
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+function extractPurposeFromUrl(url?: string | null, directPurpose?: string | null): string {
+  if (directPurpose && directPurpose.trim()) {
+    return formatPurposeLabel(directPurpose);
+  }
+  /* [OLD CODE - COMMENTED OUT]
   if (!url) return "Loan Processing";
   try {
     const urlObj = new URL(url);
@@ -253,6 +277,21 @@ function extractPurposeFromUrl(url?: string | null): string {
     }
   }
   return "Loan Processing";
+  */
+  if (!url) return "KYC Verification";
+  try {
+    const urlObj = new URL(url);
+    const purpose = urlObj.searchParams.get("purpose");
+    if (purpose) {
+      return formatPurposeLabel(purpose);
+    }
+  } catch {
+    const match = url?.match(/[?&]purpose=([^&]+)/i);
+    if (match && match[1]) {
+      return formatPurposeLabel(decodeURIComponent(match[1]));
+    }
+  }
+  return "KYC Verification";
 }
 
 function transformConsentToSharedLink(item: ConsentRequestItem): SharedLinkItem {
@@ -270,10 +309,15 @@ function transformConsentToSharedLink(item: ConsentRequestItem): SharedLinkItem 
   }
 
   const anyItem = item as unknown as Record<string, unknown>;
+  /* [OLD CODE - COMMENTED OUT]
   const purpose =
     typeof anyItem.purpose === "string" && anyItem.purpose.trim()
       ? anyItem.purpose
       : extractPurposeFromUrl(item.authorization_url);
+  */
+  const directPurpose =
+    typeof anyItem.purpose === "string" && anyItem.purpose.trim() ? anyItem.purpose : null;
+  const purpose = extractPurposeFromUrl(item.authorization_url, directPurpose);
 
   const docCategory =
     typeof anyItem.doc_category === "string" && anyItem.doc_category.trim()
@@ -574,7 +618,7 @@ export default function SharedLinkStatusPage() {
     const link = document.createElement("a");
     const dateStr = new Date().toISOString().split("T")[0];
     link.href = url;
-    link.setAttribute("download", `Shared_Link_Status_${dateStr}.csv`);
+    link.setAttribute("download", `Consent_History${dateStr}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -607,7 +651,7 @@ export default function SharedLinkStatusPage() {
       <div className="flex items-center justify-between">
         <div>
           <h2 className="text-[20px] font-extrabold text-[#10142d] tracking-tight">
-            Shared Link Status Overview
+            Consent History & Shared Link Status
           </h2>
           <p className="text-[12px] font-semibold text-text-mid mt-0.5">
             Real-time tracking of generated DigiDoc consent links and authorizations

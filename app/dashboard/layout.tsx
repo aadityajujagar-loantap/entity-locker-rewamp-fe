@@ -60,6 +60,18 @@ export default function DashboardLayout({ children }: LayoutProps) {
     }
   }, [authSession, router]);
 
+  useEffect(() => {
+    if (pathname.includes("/dashboard/requester")) {
+      setOpenAccordion("requester");
+    } else if (pathname.includes("/dashboard/issuer")) {
+      setOpenAccordion("issuer");
+    } else if (pathname.includes("/users")) {
+      setOpenAccordion("users");
+    } else if (pathname.includes("/dashboard/api-management")) {
+      setOpenAccordion("api");
+    }
+  }, [pathname]);
+
   const toggleAccordion = (name: string) => {
     setOpenAccordion((prev) => (prev === name ? null : name));
   };
@@ -67,6 +79,8 @@ export default function DashboardLayout({ children }: LayoutProps) {
   const handleNavigation = (path: string) => {
     if (path.includes("/dashboard/requester")) {
       setOpenAccordion("requester");
+    } else if (path.includes("/dashboard/issuer")) {
+      setOpenAccordion("issuer");
     } else if (path.includes("/dashboard/api-management")) {
       setOpenAccordion("api");
     } else if (path.includes("/users")) {
@@ -250,10 +264,14 @@ export default function DashboardLayout({ children }: LayoutProps) {
           </div>
 
           {/* 3. Issuer */}
-          {/* <div>
+          <div>
             <button
               onClick={() => toggleAccordion("issuer")}
-              className="flex items-center justify-between w-full px-3 py-2 rounded-[9px] text-[13.5px] font-bold text-white/70 hover:bg-white/5 hover:text-white transition-all duration-150 cursor-pointer"
+              className={`flex items-center justify-between w-full px-3 py-2 rounded-[9px] text-[13.5px] font-bold transition-all duration-150 cursor-pointer ${
+                pathname.includes("/dashboard/issuer")
+                  ? "text-white bg-white/5"
+                  : "text-white/70 hover:bg-white/5 hover:text-white"
+              }`}
             >
               <div className="flex items-center gap-3">
                 <Database size={17} className="shrink-0" />
@@ -261,13 +279,26 @@ export default function DashboardLayout({ children }: LayoutProps) {
               </div>
               <ChevronDown size={16} className={`transition-transform duration-200 ${isIssuerOpen ? "rotate-180" : ""}`} />
             </button>
-            <div className={`mt-1 pl-3.5 space-y-0.5 overflow-hidden transition-all duration-200 ${isIssuerOpen ? "max-h-[100px] opacity-100" : "max-h-0 opacity-0"}`}>
+            <div className={`mt-1 pl-3.5 space-y-0.5 overflow-hidden transition-all duration-200 ${isIssuerOpen ? "max-h-[100px] opacity-100" : "max-h-0 opacity-0 pointer-events-none"}`}>
+              {/* [OLD CODE - COMMENTED OUT]
               <button className="flex items-center gap-2.5 w-full px-3 py-1.5 rounded-[8px] text-[12.5px] text-white/60 hover:text-white text-left cursor-pointer">
                 <PanelTop size={14} aria-hidden="true" className="shrink-0" />
                 <span>Issuer Panel</span>
               </button>
+              */}
+              <button
+                onClick={() => handleNavigation("/dashboard/issuer")}
+                className={`flex items-center gap-2.5 w-full px-3 py-1.5 rounded-[8px] text-[12.5px] font-semibold transition-all duration-150 text-left cursor-pointer ${
+                  isActiveSub("/dashboard/issuer")
+                    ? "bg-[#0072ad] text-white shadow-[0_3px_10px_rgba(0,114,173,0.2)]"
+                    : "text-white/60 hover:bg-white/4 hover:text-white"
+                }`}
+              >
+                <PanelTop size={14} aria-hidden="true" className="shrink-0" />
+                <span>Issuer Panel</span>
+              </button>
             </div>
-          </div> */}
+          </div>
 
           {/* 4. API Management */}
           {/* <div>
@@ -438,16 +469,25 @@ export default function DashboardLayout({ children }: LayoutProps) {
 
           {/* Header Right Actions */}
           <div className="flex items-center gap-3">
+            {/* Entity Locker Logo */}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={`${basePath}/assets/entityLocker-logo.svg`}
+              alt="Entity Locker"
+              className="h-[30px] w-auto object-contain hidden sm:block"
+            />
+            <div className="h-5 w-[1px] bg-[#e3e4ee] hidden sm:block" />
+
             {/* Notification Bell */}
-            <button
+            {/* <button
               className="relative p-2 rounded-full hover:bg-neutral-100 text-[#5e6272] transition-colors cursor-pointer"
               title="Notifications"
             >
               <Bell size={18} />
               <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-red-500 rounded-full border-2 border-white" />
-            </button>
+            </button> */}
 
-            <div className="h-5 w-[1px] bg-[#e3e4ee]" />
+            {/* <div className="h-5 w-[1px] bg-[#e3e4ee]" /> */}
 
             {/* Profile Avatar Pill */}
             <button

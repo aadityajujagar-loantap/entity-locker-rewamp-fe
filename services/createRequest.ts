@@ -1,4 +1,4 @@
-import { getPortalApiBaseUrl } from "@/lib/auth";
+import { getPortalApiBaseUrl, handleUnauthorizedStatus } from "@/lib/auth";
 
 export interface GenerateAuthUrlParams {
   entity_id?: string;
@@ -6,6 +6,8 @@ export interface GenerateAuthUrlParams {
   entity_type?: string;
   entity_mobile?: string;
   entity_email?: string;
+  doi?: string;
+  entitylockerid?: string;
   dl_flow?: string;
   acr?: string;
   purpose?: string;
@@ -68,6 +70,12 @@ export async function generateAuthorizationUrl(
   if (params.entity_email) {
     queryParts.push(`entity_email=${encodeURIComponent(params.entity_email)}`);
   }
+  if (params.doi) {
+    queryParts.push(`doi=${encodeURIComponent(params.doi)}`);
+  }
+  if (params.entitylockerid) {
+    queryParts.push(`entitylockerid=${encodeURIComponent(params.entitylockerid)}`);
+  }
   if (params.dl_flow) {
     queryParts.push(`dl_flow=${encodeURIComponent(params.dl_flow)}`);
   }
@@ -99,6 +107,10 @@ export async function generateAuthorizationUrl(
     },
     cache: "no-store",
   });
+
+  if (handleUnauthorizedStatus(response.status)) {
+    throw new GenerateAuthUrlApiError("Session expired or unauthorized. Redirecting to login...", response.status);
+  }
 
   const payload: unknown = await response.json().catch(() => null);
 

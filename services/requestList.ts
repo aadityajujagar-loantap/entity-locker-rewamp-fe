@@ -1,4 +1,4 @@
-import { getPortalApiBaseUrl } from "@/lib/auth";
+import { getPortalApiBaseUrl, handleUnauthorizedStatus } from "@/lib/auth";
 
 export interface StatusWiseConsentCounts {
   pending?: number;
@@ -74,6 +74,9 @@ export interface ConsentRequestItem {
   entity_id: string;
   user_id: number;
   status: "pending" | "authorized" | "failed" | "expired" | string;
+  purpose?: string | null;
+  doc_category?: string | null;
+  notes?: string | null;
   state?: string | null;
   code_challenge?: string | null;
   authorization_url?: string | null;
@@ -137,6 +140,10 @@ export async function fetchDashboardSummary(accessToken: string): Promise<Dashbo
     cache: "no-store",
   });
 
+  if (handleUnauthorizedStatus(response.status)) {
+    throw new RequestListApiError("Session expired or unauthorized. Redirecting to login...", response.status);
+  }
+
   const payload: unknown = await response.json().catch(() => null);
 
   if (!response.ok) {
@@ -193,6 +200,10 @@ export async function fetchConsentRequests(
     },
     cache: "no-store",
   });
+
+  if (handleUnauthorizedStatus(response.status)) {
+    throw new RequestListApiError("Session expired or unauthorized. Redirecting to login...", response.status);
+  }
 
   const payload: unknown = await response.json().catch(() => null);
 
